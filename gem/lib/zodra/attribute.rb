@@ -3,11 +3,11 @@
 module Zodra
   class Attribute
     attr_reader :name, :type, :format, :default, :min, :max, :enum, :of, :reference_name, :enum_type_name, :as,
-                :description
+                :description, :block
 
     def initialize(name:, type:, optional: false, nullable: false, format: nil,
                    default: nil, min: nil, max: nil, enum: nil, of: nil, reference_name: nil,
-                   enum_type_name: nil, as: nil, description: nil, deprecated: false)
+                   enum_type_name: nil, as: nil, description: nil, deprecated: false, block: nil)
       @name = name.to_sym
       @type = type.to_sym
       @optional = optional
@@ -23,6 +23,7 @@ module Zodra
       @as = as&.to_s
       @description = description
       @deprecated = deprecated
+      @block = block
     end
 
     def optional?

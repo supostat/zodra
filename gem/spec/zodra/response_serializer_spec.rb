@@ -171,6 +171,114 @@ RSpec.describe Zodra::ResponseSerializer do
     end
   end
 
+  describe 'attribute blocks' do
+    it 'calls block instead of extract_value for primitive' do
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:formatted_date, type: :string, block: ->(obj) { "DATE:#{obj.raw_date}" })
+
+      object = OpenStruct.new(raw_date: '2026-01-15')
+
+      result = described_class.call(object, definition)
+
+      expect(result['formatted_date']).to eq('DATE:2026-01-15')
+    end
+
+    it 'passes context to block with arity 2' do
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      block = ->(obj, ctx) { ctx[:role] == :admin && obj.active }
+      definition.add_attribute(:can_edit, type: :boolean, block:)
+
+      object = OpenStruct.new(active: true)
+
+      result = described_class.call(object, definition, context: { role: :admin })
+
+      expect(result['can_edit']).to be(true)
+    end
+
+    it 'does not pass context to block with arity 1' do
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:label, type: :string, block: ->(obj) { obj.name.upcase })
+
+      result = described_class.call(OpenStruct.new(name: 'test'), definition, context: { unused: true })
+
+      expect(result['label']).to eq('TEST')
+    end
+
+    it 'uses standard extract_value when no block' do
+      definition = build_definition(name: { type: :string })
+
+      result = described_class.call(OpenStruct.new(name: 'standard'), definition)
+
+      expect(result['name']).to eq('standard')
+    end
+
+    it 'uses block for reference and then serializes recursively' do
+      Zodra.type :author do
+        string :name
+      end
+
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      block = ->(obj) { obj.send(:creator) }
+      definition.add_attribute(:author, type: :reference, reference_name: :author, block:)
+
+      object = OpenStruct.new(creator: OpenStruct.new(name: 'Alice'))
+
+      result = described_class.call(object, definition)
+
+      expect(result['author']).to eq({ 'name' => 'Alice' })
+    end
+
+    it 'uses block for array and then serializes each element' do
+      Zodra.type :tag do
+        string :label
+      end
+
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      block = ->(obj) { obj.all_tags.select(&:visible) }
+      definition.add_attribute(:tags, type: :array, of: :tag, block:)
+
+      visible_tag = OpenStruct.new(label: 'ruby', visible: true)
+      hidden_tag = OpenStruct.new(label: 'secret', visible: false)
+      object = OpenStruct.new(all_tags: [visible_tag, hidden_tag])
+
+      result = described_class.call(object, definition)
+
+      expect(result['tags']).to eq([{ 'label' => 'ruby' }])
+    end
+
+    it 'propagates context recursively into nested references' do
+      Zodra.type :nested do
+        string :value
+        boolean :permitted, block: ->(_obj, ctx) { ctx[:allowed] }
+      end
+
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:child, type: :reference, reference_name: :nested)
+
+      object = OpenStruct.new(child: OpenStruct.new(value: 'x', permitted: false))
+
+      result = described_class.call(object, definition, context: { allowed: true })
+
+      expect(result['child']['permitted']).to be(true)
+    end
+
+    it 'propagates context recursively into nested arrays' do
+      Zodra.type :item do
+        string :name
+        string :note, block: ->(_obj, ctx) { ctx[:note] }
+      end
+
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:items, type: :array, of: :item)
+
+      object = OpenStruct.new(items: [OpenStruct.new(name: 'a', note: 'ignored')])
+
+      result = described_class.call(object, definition, context: { note: 'from context' })
+
+      expect(result['items'].first['note']).to eq('from context')
+    end
+  end
+
   private
 
   def build_definition(**attrs)

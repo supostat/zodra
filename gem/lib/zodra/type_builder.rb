@@ -13,22 +13,22 @@ module Zodra
     end
 
     PRIMITIVES.each do |primitive_type|
-      define_method(primitive_type) do |name, **options|
-        @definition.add_attribute(name, type: primitive_type, **options)
+      define_method(primitive_type) do |name, **options, &block|
+        @definition.add_attribute(name, type: primitive_type, block:, **options)
       end
 
-      define_method(:"#{primitive_type}?") do |name, **options|
-        @definition.add_attribute(name, type: primitive_type, optional: true, **options)
+      define_method(:"#{primitive_type}?") do |name, **options, &block|
+        @definition.add_attribute(name, type: primitive_type, optional: true, block:, **options)
       end
     end
 
-    def reference(name, to: nil, **)
+    def reference(name, to: nil, **, &block)
       target = to || name
-      @definition.add_attribute(name, type: :reference, reference_name: target, **)
+      @definition.add_attribute(name, type: :reference, reference_name: target, block:, **)
     end
 
-    def array(name, of: nil, **)
-      @definition.add_attribute(name, type: :array, of:, **)
+    def array(name, of: nil, **, &block)
+      @definition.add_attribute(name, type: :array, of:, block:, **)
     end
 
     def from(type_name, pick: nil, omit: nil, partial: false)
@@ -41,15 +41,15 @@ module Zodra
       datetime :updated_at
     end
 
-    def method_missing(method_name, *args, **, &)
+    def method_missing(method_name, *args, **, &block)
       name_string = method_name.to_s
       optional = name_string.end_with?('?')
       resolved_name = optional ? name_string.delete_suffix('?').to_sym : method_name
 
       if ScalarRegistry.global.exists?(resolved_name)
-        @definition.add_attribute(args.first, type: resolved_name, optional:, **)
+        @definition.add_attribute(args.first, type: resolved_name, optional:, block:, **)
       elsif (enum_def = TypeRegistry.global.find(resolved_name)) && enum_def.kind == :enum
-        @definition.add_attribute(args.first, type: :string, enum_type_name: resolved_name, optional:, **)
+        @definition.add_attribute(args.first, type: :string, enum_type_name: resolved_name, optional:, block:, **)
       else
         super
       end

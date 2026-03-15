@@ -171,4 +171,63 @@ RSpec.describe 'Zodra DSL' do
       expect(card.attributes.keys).to eq(%i[last_four])
     end
   end
+
+  describe 'attribute blocks' do
+    it 'stores block on primitive attribute' do
+      formatter = ->(obj) { obj.name.upcase }
+
+      Zodra.type :formatted do
+        string :display_name, &formatter
+      end
+
+      attr = Zodra::TypeRegistry.global.find!(:formatted).attributes[:display_name]
+      expect(attr.block).to eq(formatter)
+      expect(attr.type).to eq(:string)
+    end
+
+    it 'stores block on optional primitive attribute' do
+      block = ->(obj) { "#{obj.label}!" }
+
+      Zodra.type :with_optional_block do
+        string? :label, &block
+      end
+
+      attr = Zodra::TypeRegistry.global.find!(:with_optional_block).attributes[:label]
+      expect(attr.block).to eq(block)
+      expect(attr.optional?).to be(true)
+    end
+
+    it 'stores block on reference attribute' do
+      block = ->(obj) { obj.send(:creator) }
+
+      Zodra.type :with_ref_block do
+        reference :author, to: :user, &block
+      end
+
+      attr = Zodra::TypeRegistry.global.find!(:with_ref_block).attributes[:author]
+      expect(attr.block).to eq(block)
+      expect(attr.reference?).to be(true)
+    end
+
+    it 'stores block on array attribute' do
+      block = ->(obj) { obj.visible_items.to_a }
+
+      Zodra.type :with_array_block do
+        array :items, of: :item, &block
+      end
+
+      attr = Zodra::TypeRegistry.global.find!(:with_array_block).attributes[:items]
+      expect(attr.block).to eq(block)
+      expect(attr.array?).to be(true)
+    end
+
+    it 'does not have block when none provided' do
+      Zodra.type :no_block do
+        string :name
+      end
+
+      attr = Zodra::TypeRegistry.global.find!(:no_block).attributes[:name]
+      expect(attr.block).to be_nil
+    end
+  end
 end

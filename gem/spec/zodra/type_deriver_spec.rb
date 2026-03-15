@@ -129,6 +129,22 @@ RSpec.describe Zodra::TypeDeriver do
       end.to raise_error(ArgumentError, /object type/)
     end
   end
+
+  describe 'block attribute derivation' do
+    it 'does not copy block from source attributes' do
+      Zodra::TypeRegistry.global.clear!
+
+      Zodra.type :with_block do
+        string :label, &->(obj) { obj.name.upcase }
+        integer :count
+      end
+
+      derived = Zodra.type :derived_from_block, from: :with_block, pick: %i[label count]
+
+      expect(derived.attributes[:label].block).to be_nil
+      expect(derived.attributes[:count].block).to be_nil
+    end
+  end
 end
 
 RSpec.describe 'type composition in contracts' do

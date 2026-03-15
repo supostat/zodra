@@ -3,6 +3,7 @@ pre-commit:
   commands:
     rubocop:
       root: gem/
+      glob: "*.rb"
       run: bundle exec rubocop --parallel {staged_files}
     typecheck-js:
       glob: "*.{ts,tsx,js}"
