@@ -92,7 +92,7 @@ RSpec.describe Zodra::ParamsValidator do
       schema = build_schema(currency: { type: :string, enum: %w[USD EUR GBP] })
       errors = described_class.call({ currency: 'JPY' }, schema:)
 
-      expect(errors[:currency]).to include('is not included in the list')
+      expect(errors[:currency]).to include('is not included in the list: USD, EUR, GBP')
     end
 
     it 'passes valid enum value' do
@@ -108,7 +108,7 @@ RSpec.describe Zodra::ParamsValidator do
       schema = build_schema(level: { type: :string, enum_type_name: :priority })
       errors = described_class.call({ level: 'critical' }, schema:)
 
-      expect(errors[:level]).to include('is not included in the list')
+      expect(errors[:level]).to include('is not included in the list: low, medium, high')
     end
 
     it 'passes valid enum ref value' do

@@ -16,17 +16,21 @@ module Zodra
     end
 
     def self.validate_attribute(params, attr_name, attribute, errors)
-      present = params.key?(attr_name)
-      value = params[attr_name]
-
-      if !present || (value.nil? && !attribute.nullable?)
-        return if (attribute.optional? || !attribute.default.nil?) && !present
+      unless params.key?(attr_name)
+        return if attribute.optional? || !attribute.default.nil?
 
         errors[attr_name] = ['is required']
         return
       end
 
+      value = params[attr_name]
+
       return if value.nil? && attribute.nullable?
+
+      if value.nil?
+        errors[attr_name] = ['is required']
+        return
+      end
 
       if value == :coercion_error
         errors[attr_name] = ["is not a valid #{attribute.type}"]
@@ -46,14 +50,18 @@ module Zodra
     def self.validate_enum(value, attribute, field_errors)
       if attribute.enum
         allowed = attribute.enum.map(&:to_s)
-        field_errors << 'is not included in the list' unless allowed.include?(value.to_s)
+        validate_enum_inclusion(value, allowed, field_errors)
       elsif attribute.enum_ref?
-        enum_def = TypeRegistry.global.find(attribute.enum_type_name)
-        if enum_def
-          allowed = enum_def.values.map(&:to_s)
-          field_errors << 'is not included in the list' unless allowed.include?(value.to_s)
-        end
+        enum_def = TypeRegistry.global.find!(attribute.enum_type_name)
+        allowed = enum_def.values.map(&:to_s)
+        validate_enum_inclusion(value, allowed, field_errors)
       end
+    end
+
+    def self.validate_enum_inclusion(value, allowed, field_errors)
+      return if allowed.include?(value.to_s)
+
+      field_errors << "is not included in the list: #{allowed.join(', ')}"
     end
 
     def self.validate_range(value, attribute, field_errors)
@@ -88,7 +96,7 @@ module Zodra
     end
 
     private_class_method :validate_attribute, :validate_constraints,
-                         :validate_enum, :validate_range,
+                         :validate_enum, :validate_enum_inclusion, :validate_range,
                          :validate_minimum, :validate_maximum,
                          :resolve_base_type
   end

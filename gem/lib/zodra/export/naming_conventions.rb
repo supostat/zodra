@@ -6,16 +6,15 @@ module Zodra
       private
 
       def pascal_case(name)
-        name.to_s.split('_').map(&:capitalize).join
+        KeyTransform.pascal_case(name)
       end
 
       def camel_case(name)
-        parts = name.to_s.split('_')
-        parts.first + parts[1..].map(&:capitalize).join
+        KeyTransform.camel_case(name)
       end
 
       def file_name(name)
-        name.to_s.tr('_', '-')
+        KeyTransform.file_name(name)
       end
 
       def strip_base_path(path, base_path)

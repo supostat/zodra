@@ -84,7 +84,7 @@ module Zodra
       return [] unless object.respond_to?(:keys)
 
       hints = []
-      camel = camel_case(attr_name.to_s)
+      camel = KeyTransform.camel_case(attr_name.to_s)
 
       hints << "object has camelCase key '#{camel}' — use a block or fix the data source" if object.keys.map(&:to_s).include?(camel)
 
@@ -108,15 +108,10 @@ module Zodra
       key_string = key.to_s
 
       case key_format
-      when :camel then camel_case(key_string)
+      when :camel then KeyTransform.camel_case(key_string)
       when :keep then key_string
       else key_string
       end
-    end
-
-    def self.camel_case(string)
-      parts = string.split('_')
-      parts.first + parts[1..].map(&:capitalize).join
     end
 
     def self.attribute_type_label(attribute)
@@ -130,6 +125,6 @@ module Zodra
     end
 
     private_class_method :resolve_value, :extract_value, :key_exists?, :handle_missing_attribute,
-                         :detect_hints, :attribute_type_label, :serialize_array, :transform_key, :camel_case
+                         :detect_hints, :attribute_type_label, :serialize_array, :transform_key
   end
 end
