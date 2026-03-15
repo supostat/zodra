@@ -279,6 +279,240 @@ RSpec.describe Zodra::ResponseSerializer do
     end
   end
 
+  describe 'strict serialization' do
+    before { Zodra.configuration.strict_serialization = true }
+    after { Zodra.configuration.strict_serialization = true }
+
+    it 'raises MissingAttributeError for missing required attribute' do
+      definition = build_definition(name: { type: :string })
+
+      expect do
+        described_class.call(OpenStruct.new, definition)
+      end.to raise_error(Zodra::MissingAttributeError, /attribute :name not found/)
+    end
+
+    it 'does not raise for nullable attribute with nil value' do
+      definition = build_definition(name: { type: :string, nullable: true })
+
+      result = described_class.call(OpenStruct.new, definition)
+
+      expect(result['name']).to be_nil
+    end
+
+    it 'does not raise for optional attribute with nil value' do
+      definition = build_definition(name: { type: :string, optional: true })
+
+      result = described_class.call(OpenStruct.new, definition)
+
+      expect(result['name']).to be_nil
+    end
+
+    it 'does not raise when key exists with nil value on nullable attribute' do
+      definition = build_definition(name: { type: :string, nullable: true })
+
+      result = described_class.call({ name: nil }, definition)
+
+      expect(result['name']).to be_nil
+    end
+
+    it 'includes full path for nested reference errors' do
+      Zodra.type :address do
+        string :city
+      end
+
+      Zodra.type :profile do
+        reference :address, to: :address
+      end
+
+      definition = Zodra::Definition.new(name: :response, kind: :object)
+      definition.add_attribute(:profile, type: :reference, reference_name: :profile)
+
+      object = OpenStruct.new(profile: OpenStruct.new(address: OpenStruct.new))
+
+      expect do
+        described_class.call(object, definition, key_format: :keep)
+      end.to raise_error(Zodra::MissingAttributeError) { |e|
+        expect(e.path).to eq(%w[profile address city])
+      }
+    end
+
+    it 'includes array index in path' do
+      Zodra.type :entry do
+        string :title
+      end
+
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:entries, type: :array, of: :entry)
+
+      object = OpenStruct.new(entries: [OpenStruct.new(title: 'ok'), OpenStruct.new])
+
+      expect do
+        described_class.call(object, definition, key_format: :keep)
+      end.to raise_error(Zodra::MissingAttributeError) { |e|
+        expect(e.path).to eq(%w[entries[1] title])
+      }
+    end
+
+    it 'detects camelCase key hint for hash objects' do
+      definition = build_definition(first_name: { type: :string })
+
+      expect do
+        described_class.call({ firstName: 'John' }, definition)
+      end.to raise_error(Zodra::MissingAttributeError) { |e|
+        expect(e.hints).to include(a_string_matching(/camelCase.*firstName/))
+        expect(e.available_keys).to eq([:firstName])
+      }
+    end
+
+    it 'does not raise when block returns nil for required attribute' do
+      definition = Zodra::Definition.new(name: :test, kind: :object)
+      definition.add_attribute(:computed, type: :string, block: ->(_obj) {})
+
+      result = described_class.call(OpenStruct.new, definition)
+
+      expect(result['computed']).to be_nil
+    end
+
+    it 'logs warning in non-strict mode instead of raising' do
+      Zodra.configuration.strict_serialization = false
+      logger = instance_double(Logger)
+      allow(logger).to receive(:warn)
+      Zodra.configuration.logger = logger
+
+      definition = build_definition(name: { type: :string })
+
+      result = described_class.call(OpenStruct.new, definition)
+
+      expect(result['name']).to be_nil
+      expect(logger).to have_received(:warn).with(a_string_matching(/attribute :name not found/))
+
+      Zodra.configuration.logger = Logger.new($stderr)
+    end
+
+    describe 'error message format' do
+      it 'shows similar key with did-you-mean for 1-char typo' do
+        definition = build_definition(access_token: { type: :string })
+
+        expect do
+          described_class.call({ access_tokens: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':access_tokens')
+          expect(e.message).to include('did you mean this?')
+        }
+      end
+
+      it 'shows similar key for 2-char distance' do
+        definition = build_definition(username: { type: :string })
+
+        expect do
+          described_class.call({ usernme: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':usernme')
+        }
+      end
+
+      it 'shows similar key for prefix match' do
+        definition = build_definition(access: { type: :string })
+
+        expect do
+          described_class.call({ access_token: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':access_token')
+        }
+      end
+
+      it 'omits similar keys when no match' do
+        definition = build_definition(zzz_foo: { type: :string })
+
+        expect do
+          described_class.call({ bar: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).not_to include('Similar')
+        }
+      end
+
+      it 'truncates available keys beyond 5 with count' do
+        hash = (1..8).to_h { |i| [:"key_#{i}", i] }
+        definition = build_definition(missing: { type: :string })
+
+        expect do
+          described_class.call(hash, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include('(8):')
+          expect(e.message).to include('...')
+        }
+      end
+
+      it 'shows all available keys when 5 or fewer' do
+        definition = build_definition(missing: { type: :string })
+
+        expect do
+          described_class.call({ a: 1, b: 2, c: 3 }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include('(3):')
+          expect(e.message).not_to include('...')
+        }
+      end
+
+      it 'shows multiple similar keys without did-you-mean' do
+        definition = build_definition(item: { type: :string })
+
+        expect do
+          described_class.call({ items: 'x', itam: 'y' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include('Similar keys:')
+          expect(e.message).not_to include('did you mean this?')
+        }
+      end
+
+      it 'omits available keys line for objects without .keys' do
+        definition = build_definition(missing: { type: :string })
+
+        expect do
+          described_class.call(OpenStruct.new, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).not_to include('Available keys')
+        }
+      end
+
+      it 'shows attribute type for primitives' do
+        definition = build_definition(name: { type: :string })
+
+        expect do
+          described_class.call({ other: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':name (string)')
+        }
+      end
+
+      it 'shows reference type with target' do
+        Zodra.type :user do
+          string :name
+        end
+
+        definition = Zodra::Definition.new(name: :test, kind: :object)
+        definition.add_attribute(:author, type: :reference, reference_name: :user)
+
+        expect do
+          described_class.call({ other: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':author (reference → :user)')
+        }
+      end
+
+      it 'shows array type with element type' do
+        definition = Zodra::Definition.new(name: :test, kind: :object)
+        definition.add_attribute(:tags, type: :array, of: :tag)
+
+        expect do
+          described_class.call({ other: 'x' }, definition)
+        end.to raise_error(Zodra::MissingAttributeError) { |e|
+          expect(e.message).to include(':tags (array of :tag)')
+        }
+      end
+    end
+  end
+
   private
 
   def build_definition(**attrs)

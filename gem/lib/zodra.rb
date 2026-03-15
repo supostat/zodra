@@ -8,6 +8,84 @@ module Zodra
   class DuplicateTypeError < Error; end
   class ConfigurationError < Error; end
 
+  class MissingAttributeError < Error
+    attr_reader :attribute_name, :attribute_type, :definition_name, :path, :object_class, :available_keys, :hints
+
+    def initialize(attribute_name:, definition_name:, path:, object_class:, attribute_type: nil,
+                   available_keys: nil, hints: [])
+      @attribute_name = attribute_name
+      @attribute_type = attribute_type
+      @definition_name = definition_name
+      @path = path
+      @object_class = object_class
+      @available_keys = available_keys
+      @hints = hints
+      super(build_message)
+    end
+
+    private
+
+    def build_message
+      lines = ["attribute :#{attribute_name} not found in :#{definition_name}"]
+      lines << ''
+      type_suffix = attribute_type ? " (#{attribute_type})" : ''
+      lines << "  Expected key:    :#{attribute_name}#{type_suffix}"
+      append_similar_keys(lines)
+      lines << "  Path:            #{path.join('.')}" unless path.empty?
+      lines << "  Object class:    #{object_class}"
+      lines << "  Available keys #{truncated_keys}" if available_keys
+      hints.each { |hint| lines << "  Hint: #{hint}" }
+      lines.join("\n")
+    end
+
+    def append_similar_keys(lines)
+      matches = similar_keys
+      return if matches.empty?
+
+      lines << if matches.size == 1
+                 "  Similar key:     :#{matches.first}   \u2190 did you mean this?"
+               else
+                 "  Similar keys:    #{matches.map { |k| ":#{k}" }.join(', ')}"
+               end
+    end
+
+    def similar_keys
+      return [] unless available_keys
+
+      target = attribute_name.to_s
+      available_keys
+        .map(&:to_s)
+        .select { |k| levenshtein(target, k) <= 2 || k.start_with?(target) || target.start_with?(k) }
+        .sort_by { |k| levenshtein(target, k) }
+        .first(3)
+        .map(&:to_sym)
+    end
+
+    def levenshtein(str_a, str_b)
+      m = str_a.length
+      n = str_b.length
+      row = Array.new(m + 1) { |i| i }
+
+      (1..n).each do |j|
+        prev = row[0]
+        row[0] = j
+        (1..m).each do |i|
+          temp = row[i]
+          row[i] = str_a[i - 1] == str_b[j - 1] ? prev : [prev, row[i], row[i - 1]].min + 1
+          prev = temp
+        end
+      end
+
+      row[m]
+    end
+
+    def truncated_keys(limit = 5)
+      keys = available_keys.first(limit).map { |k| ":#{k}" }.join(', ')
+      keys += ', ...' if available_keys.size > limit
+      "(#{available_keys.size}): #{keys}"
+    end
+  end
+
   class ParamsError < Error
     attr_reader :errors
 
