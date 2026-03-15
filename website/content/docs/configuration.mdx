@@ -13,6 +13,7 @@ Zodra.configure do |config|
   config.key_format = :camel
   config.zod_import = "zod"
   config.strict_params = true
+  config.strict_serialization = true
 
   # OpenAPI / Swagger UI
   config.openapi_title = "My API"
@@ -70,6 +71,30 @@ When `true`, unknown keys in request params cause a validation error. When `fals
 
 ```ruby
 config.strict_params = false
+```
+
+### `strict_serialization`
+
+When `true`, `ResponseSerializer` raises `Zodra::MissingAttributeError` if a required (non-optional, non-nullable) attribute is missing from the serialized object. The error includes the full path, similar key suggestions, and camelCase hints.
+
+When `false`, logs a warning and returns `nil` for the missing attribute.
+
+**Default:** `true`
+
+In Rails, the Railtie sets this to `Rails.env.local?` — strict in development/test, lenient in production.
+
+```ruby
+config.strict_serialization = false
+```
+
+### `logger`
+
+Logger used for warnings in non-strict mode.
+
+**Default:** `Logger.new($stderr)` (Railtie overrides with `Rails.logger`)
+
+```ruby
+config.logger = Rails.logger
 ```
 
 ### `openapi_title`

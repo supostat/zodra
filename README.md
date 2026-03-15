@@ -16,10 +16,6 @@
   <a href="https://www.zodra.dev">Documentation</a> · <a href="https://www.zodra.dev/docs">Quick Start</a> · <a href="https://github.com/supostat/zodra">GitHub</a>
 </p>
 
-<p align="center">
-  ⚠️ <strong>Work in progress</strong> — not yet published to RubyGems or npm. For evaluation purposes only. ⚠️
-</p>
-
 ---
 
 ## Overview
@@ -56,7 +52,7 @@ Ruby DSL  →  TypeScript interfaces  +  Zod schemas
 Add to your Gemfile:
 
 ```ruby
-gem "zodra", path: "gem" # or from git/rubygems when published
+gem "zodra"
 ```
 
 ### 1. Define a Type
@@ -279,6 +275,30 @@ Zodra.type :update_product_params, from: :product, omit: [:id], partial: true
 Zodra.type :product_summary, from: :product, pick: [:id, :name, :price]
 ```
 
+### Attribute Blocks
+
+Blocks replace the default value extraction in `ResponseSerializer`. Use them when
+the attribute value comes from a different source than the object's method:
+
+```ruby
+Zodra.type :clock_in_day do
+  integer :id
+  string :date do |day|
+    UiDate.format(day.date)
+  end
+
+  boolean :can_edit do |day, context|
+    context[:ability].can?(:edit, day)
+  end
+
+  reference :staff_member, to: :staff do |day|
+    StaffPresenter.new(day.staff_member)
+  end
+end
+```
+
+Pass context through `ResponseSerializer.call(object, definition, context: { ability: current_ability })`.
+
 ## Configuration
 
 ```ruby
@@ -288,6 +308,7 @@ Zodra.configure do |config|
   config.key_format = :camel                  # :camel, :pascal, or :keep
   config.zod_import = "zod"                   # import path for Zod
   config.strict_params = true                 # reject unknown params
+  config.strict_serialization = true          # raise on missing required attributes
 
   # OpenAPI / Swagger UI
   config.openapi_title = "My API"

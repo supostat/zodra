@@ -84,3 +84,45 @@ Response objects are serialized based on the action's response definition in the
 - Fields not present on the object are omitted
 
 This means the contract's response definition acts as a whitelist — no accidental data leaks.
+
+### Context
+
+Pass a context hash to `ResponseSerializer` — it propagates recursively through nested references and arrays:
+
+```ruby
+ResponseSerializer.call(object, definition, context: { ability: current_ability })
+```
+
+Attribute blocks with two parameters receive this context:
+
+```ruby
+Zodra.type :item do
+  boolean :can_edit do |item, context|
+    context[:ability].can?(:edit, item)
+  end
+end
+```
+
+See [Attribute blocks](/docs/types/basics#attribute-blocks) for full details.
+
+## Strict serialization
+
+When `strict_serialization` is enabled (default in development/test), Zodra raises `MissingAttributeError` if a required attribute cannot be found on the serialized object.
+
+The error message includes:
+
+- Full dotted path through nested references (`orders[0].customer.email`)
+- Similar key suggestions using fuzzy matching
+- Hints when a camelCase key exists but snake_case was expected
+
+```
+Zodra::MissingAttributeError: attribute :access_token not found in :page_props
+
+  Expected key:    :access_token (string)
+  Similar key:     :access_tokens   ← did you mean this?
+  Path:            accessToken
+  Object class:    Hash
+  Available keys (5): :access_tokens, :sse_url, :venues, :settings, :permissions
+```
+
+In production, this logs a warning instead of raising. Configure via `strict_serialization` — see [Configuration](/docs/configuration#strict_serialization).

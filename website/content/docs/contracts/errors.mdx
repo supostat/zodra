@@ -167,27 +167,14 @@ class OrderErrorMapper < Zodra::ErrorMapper
       map_remaining
     end
 
-    item_errors = build_item_errors(order.line_items)
-    result[:items] = item_errors if item_errors.any?
-
-    result
-  end
-
-  private
-
-  def build_item_errors(line_items)
-    line_items.filter_map do |line_item|
-      next if line_item.errors.empty?
-
-      mapped = {}
-      line_item.errors.to_hash.each do |key, messages|
-        next if %i[order unit_price total_price].include?(key)
-
-        mapped_key = key == :product ? :product_id : key
-        mapped[mapped_key] = messages
-      end
-      mapped.presence
+    collect_nested(:items, order.line_items) do
+      ignore :order, :unit_price, :total_price
+      map product: :product_id
+      map_remaining
     end
+
+    assert_no_unmapped!
+    result
   end
 end
 ```
@@ -219,7 +206,23 @@ Inside a `collect` block, these methods are available:
 | `consume(key)` | Extract and remove a key from the source |
 | `add(key, message)` | Manually add an error message |
 | `source_errors` | Access the raw source error hash |
+| `collect_nested(key, records)` | Map errors from a collection — see below |
 | `assert_no_unmapped!` | Raise if any source has unmapped keys (strict mode) |
+
+### `collect_nested`
+
+Maps errors from a collection of records into an array under a single result key:
+
+```ruby
+collect_nested(:items, order.line_items) do
+  map product: :product_id
+  map_remaining
+end
+```
+
+This produces `result[:items]` as an array of error hashes — one per record, preserving indices so the frontend can match `errors.items[i]` to `form.items[i]`. Empty elements are kept to maintain index alignment. If all elements have no errors, the key is not set.
+
+Sources from `collect_nested` are included in `assert_no_unmapped!`.
 
 ## Client-side error handling
 

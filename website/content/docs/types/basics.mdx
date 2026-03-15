@@ -145,3 +145,45 @@ Zodra.type :post do
   timestamps  # adds created_at and updated_at
 end
 ```
+
+## Attribute blocks
+
+A block on an attribute replaces the default value extraction during serialization. Instead of calling `object.attribute_name`, Zodra calls your block:
+
+```ruby
+Zodra.type :clock_in_day do
+  integer :id
+  string :formatted_date do |day|
+    UiDate.format(day.date)
+  end
+end
+```
+
+### Context
+
+Blocks with two parameters receive a context hash, passed recursively through nested references and arrays:
+
+```ruby
+Zodra.type :period do
+  boolean :can_edit do |period, context|
+    context[:ability].can?(:edit, period)
+  end
+
+  reference :staff_member, to: :staff do |period|
+    StaffPresenter.new(period.staff_member)
+  end
+end
+```
+
+Pass context when serializing:
+
+```ruby
+ResponseSerializer.call(object, definition, context: { ability: current_ability })
+```
+
+### Key points
+
+- **Block replaces extraction, not transformation** — the block provides the raw value, then normal serialization (reference resolution, array mapping) applies on top
+- **Arity dispatch** — `|object|` receives just the object, `|object, context|` receives both
+- **Export-safe** — blocks are runtime-only. TypeScript and Zod exports use the attribute type, ignoring blocks
+- **Not copied on derivation** — `from:` / `pick:` / `omit:` do not carry blocks to derived types
