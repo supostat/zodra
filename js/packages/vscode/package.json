@@ -8,7 +8,9 @@
   "engines": {
     "vscode": "^1.85.0"
   },
-  "categories": ["Programming Languages"],
+  "categories": [
+    "Programming Languages"
+  ],
   "activationEvents": [
     "workspaceContains:**/zodra.gemspec",
     "workspaceContains:**/app/types/**/*.rb"
@@ -54,8 +56,14 @@
         },
         "zodra.sourcePaths": {
           "type": "array",
-          "items": { "type": "string" },
-          "default": ["app/types", "app/contracts", "config/apis"],
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "app/types",
+            "app/contracts",
+            "config/apis"
+          ],
           "description": "Paths to Zodra Ruby source directories (relative to workspace root)"
         },
         "zodra.staleCheck.enabled": {
@@ -86,8 +94,9 @@
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
-    "@types/vscode": "^1.85.0",
     "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.7.1",
     "tsup": "^8.0.0",
     "typescript": "^5.7.0",
     "vitest": "^4.1.0"
