@@ -342,12 +342,7 @@ module Zodra
       end
 
       def transform_key(key)
-        key_string = key.to_s
-        case @key_format
-        when :camel then camel_case(key_string)
-        when :pascal then pascal_case(key_string)
-        else key_string
-        end
+        KeyTransform.transform(key, format: @key_format)
       end
 
       def openapi_path(path)

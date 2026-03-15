@@ -105,13 +105,7 @@ module Zodra
     end
 
     def self.transform_key(key, key_format)
-      key_string = key.to_s
-
-      case key_format
-      when :camel then KeyTransform.camel_case(key_string)
-      when :keep then key_string
-      else key_string
-      end
+      KeyTransform.transform(key, format: key_format)
     end
 
     def self.attribute_type_label(attribute)

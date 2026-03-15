@@ -4,6 +4,7 @@ module Zodra
   module Export
     class TypeScriptMapper
       include NamingConventions
+      include ContractParamsHelper
 
       PRIMITIVE_MAP = {
         string: 'string',
@@ -99,34 +100,7 @@ module Zodra
       end
 
       def transform_key(key)
-        key_string = key.to_s
-        case @key_format
-        when :camel then camel_case(key_string)
-        when :pascal then pascal_case(key_string)
-        else key_string
-        end
-      end
-
-      def map_contract_params(contract)
-        contract.actions.values.map do |action|
-          params_name = :"#{action.name}_#{contract.name}_params"
-          renamed = Definition.new(name: params_name, kind: :object)
-          action.params.attributes.each { |key, attr| renamed.attributes[key] = attr }
-          map_object(renamed)
-        end.join("\n\n")
-      end
-
-      def map_contract_responses(contract)
-        parts = contract.actions.values.filter_map do |action|
-          next unless action.inline_response?
-
-          response_name = :"#{action.name}_#{contract.name}_response"
-          renamed = Definition.new(name: response_name, kind: :object)
-          action.response_definition.attributes.each { |key, attr| renamed.attributes[key] = attr }
-          map_object(renamed)
-        end
-
-        parts.join("\n\n")
+        KeyTransform.transform(key, format: @key_format)
       end
 
       def map_contract_descriptor(contract, base_path: nil)

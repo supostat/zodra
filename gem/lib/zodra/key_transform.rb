@@ -14,5 +14,14 @@ module Zodra
     def self.file_name(string)
       string.to_s.tr('_', '-')
     end
+
+    def self.transform(key, format:)
+      key_string = key.to_s
+      case format
+      when :camel then camel_case(key_string)
+      when :pascal then pascal_case(key_string)
+      else key_string
+      end
+    end
   end
 end
