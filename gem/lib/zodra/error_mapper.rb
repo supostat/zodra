@@ -70,6 +70,20 @@ module Zodra
       source.unmapped.each_key { |key| transfer(source, key, key) }
     end
 
+    def collect_nested(result_key, records, &block)
+      return if records.nil? || records.empty?
+
+      saved_result = @result
+      element_results = records.map do |record|
+        @result = {}
+        collect(record, &block)
+        @result
+      end
+      @result = saved_result
+
+      result[result_key.to_sym] = element_results if element_results.any?(&:any?)
+    end
+
     def assert_no_unmapped!
       return unless @sources
 

@@ -388,6 +388,165 @@ RSpec.describe Zodra::ErrorMapper do
     end
   end
 
+  describe '#collect_nested' do
+    it 'maps errors from collection into result array' do
+      nested_mapper = Class.new(described_class) do
+        def call(order:, items:)
+          collect(order) do
+            map :name
+          end
+
+          collect_nested(:items, items) do
+            map :quantity
+            map :price
+          end
+
+          assert_no_unmapped!
+          result
+        end
+      end
+
+      item_a = double('Item', errors: double('Errors', to_hash: { quantity: ['must be positive'] }))
+      item_b = double('Item', errors: double('Errors', to_hash: { price: ['is required'] }))
+
+      errors = nested_mapper.call(order: { name: ['is required'] }, items: [item_a, item_b])
+
+      expect(errors[:name]).to eq(['is required'])
+      expect(errors[:items]).to eq([
+                                     { quantity: ['must be positive'] },
+                                     { price: ['is required'] }
+                                   ])
+    end
+
+    it 'preserves indices for elements without errors' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map :name
+            map_remaining
+          end
+          result
+        end
+      end
+
+      item_ok = double('Item', errors: double('Errors', to_hash: {}))
+      item_bad = double('Item', errors: double('Errors', to_hash: { name: ['is required'] }))
+
+      errors = nested_mapper.call(items: [item_ok, item_bad])
+
+      expect(errors[:items]).to eq([{}, { name: ['is required'] }])
+    end
+
+    it 'does not set key when all elements have no errors' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map_remaining
+          end
+          result
+        end
+      end
+
+      item_a = double('Item', errors: double('Errors', to_hash: {}))
+      item_b = double('Item', errors: double('Errors', to_hash: {}))
+
+      errors = nested_mapper.call(items: [item_a, item_b])
+
+      expect(errors).not_to have_key(:items)
+    end
+
+    it 'skips when records is nil' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map :name
+          end
+          result
+        end
+      end
+
+      errors = nested_mapper.call(items: nil)
+
+      expect(errors).to eq({})
+    end
+
+    it 'skips when records is empty' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map :name
+          end
+          result
+        end
+      end
+
+      errors = nested_mapper.call(items: [])
+
+      expect(errors).to eq({})
+    end
+
+    it 'supports key renaming inside nested block' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map security_pay_rate: :security_pay_rate_guid
+          end
+          assert_no_unmapped!
+          result
+        end
+      end
+
+      item = double('Item', errors: double('Errors', to_hash: { security_pay_rate: ['not found'] }))
+
+      errors = nested_mapper.call(items: [item])
+
+      expect(errors[:items]).to eq([{ security_pay_rate_guid: ['not found'] }])
+    end
+
+    it 'includes nested sources in assert_no_unmapped!' do
+      nested_mapper = Class.new(described_class) do
+        def call(items:)
+          collect_nested(:items, items) do
+            map :name
+          end
+          assert_no_unmapped!
+          result
+        end
+      end
+
+      item = double('Item', errors: double('Errors', to_hash: { name: ['ok'], extra: ['surprise'] }))
+
+      expect do
+        nested_mapper.call(items: [item])
+      end.to raise_error(Zodra::ErrorMapper::UnmappedErrorsError, /extra/)
+    end
+
+    it 'does not pollute global result with nested element errors' do
+      nested_mapper = Class.new(described_class) do
+        def call(order:, items:)
+          collect(order) do
+            map :name
+          end
+
+          collect_nested(:items, items) do
+            map :quantity
+          end
+
+          assert_no_unmapped!
+          result
+        end
+      end
+
+      item = double('Item', errors: double('Errors', to_hash: { quantity: ['invalid'] }))
+
+      errors = nested_mapper.call(order: { name: ['ok'] }, items: [item])
+
+      expect(errors[:name]).to eq(['ok'])
+      expect(errors[:items]).to eq([{ quantity: ['invalid'] }])
+      expect(errors).not_to have_key(:quantity)
+    end
+  end
+
   describe 'invalid source' do
     it 'raises ArgumentError for unsupported types' do
       bad_source_mapper = Class.new(described_class) do
